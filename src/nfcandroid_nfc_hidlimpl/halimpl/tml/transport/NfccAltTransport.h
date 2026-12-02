@@ -1,6 +1,6 @@
 /******************************************************************************
  *
- *  Copyright 2021 NXP
+ *  Copyright 2021, 2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -52,7 +52,7 @@ class NfccAltTransport : public NfccTransport {
  public:
   void gpio_set_ven(int value);
   void gpio_set_fwdl(int value);
-  int verifyPin(int pin, int isoutput, int edge);
+
   void wait4interrupt(void);
   int SemTimedWait();
   void SemPost();
@@ -96,20 +96,6 @@ class NfccAltTransport : public NfccTransport {
    ****************************************************************************/
   bool_t IsFwDnldModeEnabled(void);
 
-  /*******************************************************************************
-   **
-   ** Function         GetIrqState
-   **
-   ** Description      Get state of IRQ GPIO
-   **
-   ** Parameters       pDevHandle - valid device handle
-   **
-   ** Returns          The state of IRQ line i.e. +ve if read is pending else
-   *Zer0.
-   **                  In the case of IOCTL error, it returns -ve value.
-   **
-   *******************************************************************************/
-  int GetIrqState(void* pDevHandle);
   int GetNfcState(void* pDevHandle);
   /*****************************************************************************
    **
