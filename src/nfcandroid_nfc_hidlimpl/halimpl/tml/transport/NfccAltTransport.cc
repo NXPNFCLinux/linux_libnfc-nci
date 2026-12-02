@@ -1,5 +1,5 @@
 /******************************************************************************
- *  Copyright 2021 NXP
+ *  Copyright 2021, 2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -31,6 +31,7 @@
 #include <phNxpLog.h>
 #include <string.h>
 #include "phNxpNciHal_utils.h"
+#include <gpiod.h>
 
 #define CRC_LEN 2
 #define NORMAL_MODE_HEADER_LEN 3
@@ -40,6 +41,12 @@
 #define FRAGMENTSIZE_MAX PHNFC_I2C_FRAGMENT_SIZE
 extern phTmlNfc_i2cfragmentation_t fragmentation_enabled;
 extern phTmlNfc_Context_t* gpphTmlNfc_Context;
+
+const char *chipname = "gpiochip0";
+struct gpiod_chip *chip;
+struct gpiod_line *VEN_line;
+struct gpiod_line *IRQ_line;
+struct gpiod_line *FWDNLD_line;
 
 NfccAltTransport::NfccAltTransport() {
   iEnableFd = 0;
@@ -235,198 +242,27 @@ int NfccAltTransport::SemTimedWait() {
   return status;
 }
 
-/*******************************************************************************
-**
-** Function         GetIrqState
-**
-** Description      Get state of IRQ GPIO
-**
-** Parameters       pDevHandle - valid device handle
-**
-** Returns          The state of IRQ line i.e. +ve if read is pending else Zer0.
-**                  In the case of IOCTL error, it returns -ve value.
-**
-*******************************************************************************/
-int NfccAltTransport::GetIrqState(void* pDevHandle) {
-  int ret = -1;
-
-  NXPLOG_TML_D("%s Enter", __func__);
-  int len;
-  char buf[2];
-
-  if (iInterruptFd <= 0) {
-    NXPLOG_TML_E("Error with interrupt-detect pin (%d)", iInterruptFd);
-    return (-1);
-  }
-
-  // Seek to the start of the file
-  lseek(iInterruptFd, SEEK_SET, 0);
-
-  // Read the field_detect line
-  len = read(iInterruptFd, buf, 2);
-
-  if (len != 2) {
-    NXPLOG_TML_E("Error with interrupt-detect pin (%s)", strerror(errno));
-    return (0);
-  }
-
-  NXPLOG_TML_D("%s exit: state = %d", __func__, (buf[0] != '0'));
-  return (buf[0] != '0');
-}
-
-int NfccAltTransport::verifyPin(int pin, int isoutput, int edge) {
-  char buf[40];
-  // Check if gpio pin has already been created
-  int hasGpio = 0;
-  NXPLOG_TML_D("%s Enter", __func__);
-  sprintf(buf, "/sys/class/gpio/gpio%d", pin);
-  NXPLOG_TML_D("Pin %s\n", buf);
-  int fd = open(buf, O_RDONLY);
-  if (fd <= 0) {
-    // Pin not exported yet
-    NXPLOG_TML_D("Create pin %s\n", buf);
-    if ((fd = open("/sys/class/gpio/export", O_WRONLY)) > 0) {
-      sprintf(buf, "%d", pin);
-      if (write(fd, buf, strlen(buf)) == strlen(buf)) {
-        hasGpio = 1;
-        usleep(100 * 1000);
-      }
-    } else {
-      NXPLOG_TML_E("open failed for /sys/class/gpio/export\n");
-      return -1;
-    }
-  } else {
-    NXPLOG_TML_E("System already has pin %s\n", buf);
-    hasGpio = 1;
-  }
-  close(fd);
-
-  if (hasGpio) {
-    // Make sure it is an output
-    sprintf(buf, "/sys/class/gpio/gpio%d/direction", pin);
-    NXPLOG_TML_D("Direction %s\n", buf);
-    fd = open(buf, O_WRONLY);
-    if (fd <= 0) {
-      NXPLOG_TML_E("Could not open direction port '%s' (%s)", buf,
-                   strerror(errno));
-      return -1;
-    } else {
-      if (isoutput) {
-        if (write(fd, "out", 3) == 3) {
-          NXPLOG_TML_D("Pin %d now an output\n", pin);
-        }
-        close(fd);
-
-        // Open pin and make sure it is off
-        sprintf(buf, "/sys/class/gpio/gpio%d/value", pin);
-        fd = open(buf, O_RDWR);
-        if (fd <= 0) {
-        }
-        close(fd);
-
-        // Open pin and make sure it is off
-        sprintf(buf, "/sys/class/gpio/gpio%d/value", pin);
-        fd = open(buf, O_RDWR);
-        if (fd <= 0) {
-          NXPLOG_TML_E("Could not open value port '%s' (%s)", buf,
-                       strerror(errno));
-          return -1;
-        } else {
-          if (write(fd, "0", 1) == 1) {
-            NXPLOG_TML_D("Pin %d now off\n", pin);
-          }
-          return (fd);  // Success
-        }
-      } else {
-        if (write(fd, "in", 2) == 2) {
-          NXPLOG_TML_D("Pin %d now an input\n", pin);
-        }
-        close(fd);
-
-        if (edge != EDGE_NONE) {
-          // Open pin edge control
-          sprintf(buf, "/sys/class/gpio/gpio%d/edge", pin);
-          NXPLOG_TML_D("Edge %s\n", buf);
-          fd = open(buf, O_RDWR);
-          if (fd <= 0) {
-            NXPLOG_TML_E("Could not open edge port '%s' (%s)", buf,
-                         strerror(errno));
-            return -1;
-          } else {
-            char* edge_str = "none";
-            switch (edge) {
-              case EDGE_RISING:
-                edge_str = "rising";
-                break;
-              case EDGE_FALLING:
-                edge_str = "falling";
-                break;
-              case EDGE_BOTH:
-                edge_str = "both";
-                break;
-            }
-            int l = strlen(edge_str);
-            NXPLOG_TML_D("Edge-string %s - %d\n", edge_str, l);
-            if (write(fd, edge_str, l) == l) {
-              NXPLOG_TML_D("Pin %d trigger on %s\n", pin, edge_str);
-            }
-            close(fd);
-          }
-        }
-
-        // Open pin
-        sprintf(buf, "/sys/class/gpio/gpio%d/value", pin);
-        NXPLOG_TML_D("Value %s\n", buf);
-        fd = open(buf, O_RDONLY);
-        if (fd <= 0) {
-          NXPLOG_TML_E("Could not open value port '%s' (%s)", buf,
-                       strerror(errno));
-          return -1;
-        } else {
-          return (fd);  // Success
-        }
-      }
-    }
-  }
-  return (0);
-}
 void NfccAltTransport::gpio_set_ven(int value) {
-  if (iEnableFd > 0) {
-    if (value == 0) {
-      write(iEnableFd, "0", 1);
-    } else {
-      write(iEnableFd, "1", 1);
-    }
-    usleep(10 * 1000);
+  if (value == 0) {
+    gpiod_line_set_value(VEN_line, 0);
+  } else {
+    gpiod_line_set_value(VEN_line, 1);
   }
+  usleep(10 * 1000);
 }
 
 void NfccAltTransport::gpio_set_fwdl(int value) {
-  if (iFwDnldFd > 0) {
-    if (value == 0) {
-      write(iFwDnldFd, "0", 1);
-    } else {
-      write(iFwDnldFd, "1", 1);
-    }
-    usleep(10 * 1000);
+  if (value == 0) {
+     gpiod_line_set_value(FWDNLD_line, 0);
+  } else {
+    gpiod_line_set_value(FWDNLD_line, 1);
   }
+  usleep(10 * 1000);
+  //NXP End Test new Raspberry pi os
 }
 
 void NfccAltTransport::wait4interrupt(void) {
-  /* Open STREAMS device. */
-  struct pollfd fds[1];
-  fds[0].fd = iInterruptFd;
-  fds[0].events = POLLPRI;
-  int timeout_msecs = -1;  // 100000;
-  int ret;
-  // usleep(500000);
-  while (!GetIrqState(NULL)) {
-    // Wait for an edge on the GPIO pin to get woken up
-    ret = poll(fds, 1, timeout_msecs);
-    if (ret != 1) {
-      NXPLOG_TML_D("wait4interrupt() %d - %s, ", ret, strerror(errno));
-    }
-  }
+  while(gpiod_line_get_value(IRQ_line) != 1){};
 }
 
 /*****************************************************************************
@@ -441,12 +277,13 @@ void NfccAltTransport::wait4interrupt(void) {
    ****************************************************************************/
 int NfccAltTransport::ConfigurePin()
 {
-  // Assign IO pins
-  iInterruptFd = verifyPin(PIN_INT, 0, EDGE_RISING);
-  if (iInterruptFd < 0) return (NFCSTATUS_INVALID_DEVICE);
-  iEnableFd = verifyPin(PIN_ENABLE, 1, EDGE_NONE);
-  if (iEnableFd < 0) return (NFCSTATUS_INVALID_DEVICE);
-  iFwDnldFd = verifyPin(PIN_FWDNLD, 1, EDGE_NONE);
-  if (iFwDnldFd < 0) return (NFCSTATUS_INVALID_DEVICE);
+  chip = gpiod_chip_open_by_name(chipname);
+  VEN_line = gpiod_chip_get_line(chip, PIN_ENABLE);
+  IRQ_line = gpiod_chip_get_line(chip, PIN_INT);
+  FWDNLD_line = gpiod_chip_get_line(chip, PIN_FWDNLD);
+
+  gpiod_line_request_output(VEN_line, "VEN pin", 1);
+  gpiod_line_request_output(FWDNLD_line, "FWDNLD pin", 1);
+  gpiod_line_request_input(IRQ_line, "IRQ pin");
   return NFCSTATUS_SUCCESS;
 }

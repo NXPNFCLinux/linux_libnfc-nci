@@ -1,6 +1,6 @@
 /******************************************************************************
  *
- *  Copyright 2015-2021 NXP
+ *  Copyright 2015-2021,2022 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License")
  *  you may not use this file except in compliance with the License.
@@ -1156,20 +1156,19 @@ int WaitDeviceArrival(int mode, unsigned char* msgToSend, unsigned int len)
     unsigned char MifareAuthCmd[] = {0x60U, 0x00 /*block*/, 0x02, 0x02, 0x02, 0x02, 0x00 /*key*/, 0x00 /*key*/, 0x00 /*key*/, 0x00 /*key*/ , 0x00 /*key*/, 0x00 /*key*/};
     unsigned char MifareAuthResp[255];
     unsigned char MifareReadCmd[] = {0x30U,  /*block*/ 0x00};
-    unsigned char MifareWriteCmd[] = {0xA0U,  /*block*/ 0x00, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55};
+    unsigned char MifareWriteCmd[] = {0xA2U,  /*block*/ 0x04, 0xFF, 0xFF, 0xFF, 0xFF};
     unsigned char MifareResp[255];
-
+    
     unsigned char HCEReponse[255];
     short unsigned int HCEResponseLen = 0x00;
     int tag_count=0;
     int num_tags = 0;
-
+    
     nfc_tag_info_t TagInfo;
-
+    
     MifareAuthCmd[1] = block;
     memcpy(&MifareAuthCmd[6], key, 6);
     MifareReadCmd[1] = block;
-    MifareWriteCmd[1] = block;
     
     do
     {
@@ -1287,7 +1286,7 @@ int WaitDeviceArrival(int mode, unsigned char* msgToSend, unsigned int len)
                 else
                 {
                     printf("\t\tNDEF Content : NO, mode=%d, tech=%d\n", mode, TagInfo.technology);
-
+                    
                     if(0x03 == mode)
                     {
                          printf("\n\tFormating tag to NDEF prior to write ...\n");
@@ -1324,7 +1323,7 @@ int WaitDeviceArrival(int mode, unsigned char* msgToSend, unsigned int len)
                                 printf("%02X ", MifareAuthResp[i]);
                             }
                             printf("\n");
-
+                            
                             res = nfcTag_transceive(TagInfo.handle, MifareReadCmd, 2, MifareResp, 255, 500);
                             if(0x00 == res)
                             {
@@ -1338,21 +1337,6 @@ int WaitDeviceArrival(int mode, unsigned char* msgToSend, unsigned int len)
                                     printf("%02X ", MifareResp[i]);
                                 }
                                 printf("\n\n");
-
-                                res = nfcTag_transceive(TagInfo.handle, MifareWriteCmd, sizeof(MifareWriteCmd), MifareResp, 255, 500);
-                                if(0x00 == res)
-                                {
-                                    printf("\n\t\tRAW Tag transceive failed\n");
-                                }
-                                else
-                                {
-                                    printf("\n\t\tMifare Write command sent\n\t\tResponse : \n\t\t");
-                                    for(i = 0x00; i < (unsigned int)res; i++)
-                                    {
-                                        printf("%02X ", MifareResp[i]);
-                                    }
-                                    printf("\n\n");
-                                }
                             }
                         }
                     }
@@ -1391,6 +1375,14 @@ int WaitDeviceArrival(int mode, unsigned char* msgToSend, unsigned int len)
                     if(0x00 == res)
                     {
                         printf("\tWrite Tag OK\n\tRead back data\n");
+                        if(TARGET_TYPE_MIFARE_CLASSIC == TagInfo.technology)
+                        {
+                            res=nfcTag_doHandleReconnect(TagInfo.handle);
+                            if(0x00 == res)
+                            {
+                                printf("\tMifare Classic tag is reconnected\n");
+                            }
+                        }
                         res = nfcTag_isNdef(TagInfo.handle, &NDEFinfo);
                         if(0x01 == res)
                         {

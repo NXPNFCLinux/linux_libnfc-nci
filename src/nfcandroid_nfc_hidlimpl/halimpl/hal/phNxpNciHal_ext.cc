@@ -1,18 +1,19 @@
-/*
- * Copyright (C) 2012-2019 NXP Semiconductors
+/******************************************************************************
+ *  Copyright 2012-2019, 2026 NXP
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ *  Licensed under the Apache License, Version 2.0 (the "License");
+ *  you may not use this file except in compliance with the License.
+ *  You may obtain a copy of the License at
  *
- *      http://www.apache.org/licenses/LICENSE-2.0
+ *  http://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ *
+ ******************************************************************************/
 #include <log/log.h>
 #include <phDal4Nfc_messageQueueLib.h>
 #include <phNxpConfig.h>
@@ -25,6 +26,14 @@
 #include <phNxpNciHal_ext.h>
 #include <phTmlNfc.h>
 #include "bt_trace.h"
+#define NXP_EN_PN7150 0
+#define NXP_EN_PN7160 1
+#define NXP_EN_PN7161 1
+#define NFC_NXP_OS_LINUX_VER (0x40)  /* Linux OS version */
+#define NFC_NXP_KERNEL_VERSION_MAJ (6)  /* Linux Kernel Major version */
+#define NFC_NXP_KERNEL_VERSION_MIN (12)  /* Linux Kernel Minor version */
+#define NFC_NXP_MW_VERSION_MAJ ("R8") /* MW Major Version */
+#define NFC_NXP_MW_VERSION_MIN (0) /* MW Minor Version */
 /* Timeout value to wait for response from PN548AD */
 #define HAL_EXTNS_WRITE_RSP_TIMEOUT (1000)
 
@@ -73,6 +82,16 @@ static uint8_t gFelicaReaderMode;
 
 static NFCSTATUS phNxpNciHal_ext_process_nfc_init_rsp(uint8_t* p_ntf,
                                                       uint16_t* p_len);
+void printNfcMwVersion(void) {
+  uint32_t  validation = 0;
+  validation |= (NXP_EN_PN7150 << 0);
+  validation |= (NXP_EN_PN7160 << 1);
+  validation |= (NXP_EN_PN7161 << 2);
+
+  NXPLOG_NCIHAL_D("MW Version: NFC_LR_01_%02X_%02X_%d.%d.%s.%d",
+        validation, NFC_NXP_OS_LINUX_VER, NFC_NXP_KERNEL_VERSION_MAJ,NFC_NXP_KERNEL_VERSION_MIN,
+        NFC_NXP_MW_VERSION_MAJ, NFC_NXP_MW_VERSION_MIN);
+}
 /*******************************************************************************
 **
 ** Function         phNxpNciHal_ext_init

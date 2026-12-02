@@ -13,6 +13,23 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+ /******************************************************************************
+*
+*  Licensed under the Apache License, Version 2.0 (the "License");
+*  you may not use this file except in compliance with the License.
+*  You may obtain a copy of the License at
+*
+*  http://www.apache.org/licenses/LICENSE-2.0
+*
+*  Unless required by applicable law or agreed to in writing, software
+*  distributed under the License is distributed on an "AS IS" BASIS,
+*  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+*  See the License for the specific language governing permissions and
+*  limitations under the License.
+*
+*  Copyright 2026 NXP
+*
+******************************************************************************/
 #include "config.h"
 
 #include <android-base/file.h>
@@ -870,6 +887,15 @@ extern "C" int GetStrValue(const char* name, char* pValue, unsigned long l)
     case sizeof(unsigned long):
         *(static_cast<unsigned long*>(pValue)) = (unsigned long)v;
         break;
+#if (__SIZEOF_LONG__ != 4)
+    // On LP64 (e.g. arm64) sizeof(unsigned long) is 8, so a 4-byte request
+    // (such as an int passed with sizeof(int)) would otherwise fall through
+    // to the default case and fail. Handle the 4-byte width explicitly.
+    // Guarded out on ILP32 where it would collide with the unsigned long case.
+    case 4:
+        *(static_cast<uint32_t*>(pValue)) = (uint32_t)v;
+        break;
+#endif
     case sizeof(unsigned short):
         *(static_cast<unsigned short*>(pValue)) = (unsigned short)v;
         break;
